@@ -1,5 +1,5 @@
 // Muscu : met l'app en cache pour qu'elle marche sans connexion.
-const CACHE = 'muscu-2026.12.11-1435';
+const CACHE = 'muscu-2026.12.11-1454';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

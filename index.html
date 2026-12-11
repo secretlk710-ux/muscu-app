@@ -376,27 +376,44 @@ const goal=()=>SCHEMES[D.settings.goal]?D.settings.goal:'volume';
 const mode=()=>D.settings.mode==='street'?'street':'salle';
 function exById(id){const b=LIB[id]; if(!b) return null; const [sets,repMin,repMax,rest]=SCHEMES[goal()][b.role]||SCHEMES[goal()].A; return {...b,sets,repMin,repMax,rest};}
 
-// ---------- Programmes : bas du corps le dimanche ----------
-const TEMPLATES={
-  salle:[
-    {id:'push',dow:4,name:'Jeudi',title:'Poussée',focus:'Pectoraux, épaules, triceps',slots:['bench','ohp','incdb','lateral','dips','triceps']},
-    {id:'pull',dow:5,name:'Vendredi',title:'Tirage',focus:'Dos et biceps',slots:['pullup','row','cablerow','ezcurl','hammercurl']},
-    {id:'upper',dow:6,name:'Samedi',title:'Haut du corps',focus:'Tout le haut, en haltères',slots:['dbbench','pulldown','dbpress','dbrow','lateral','dbcurl']},
-    {id:'legs',dow:0,name:'Dimanche',title:'Jambes',focus:'Quadriceps, ischios, fessiers, mollets, gainage',slots:['squat','rdl','legpress','legcurl','calf','plank']},
-  ],
-  street:[
-    {id:'sw_push',dow:4,name:'Jeudi',title:'Poussée',focus:'Pompes, dips, épaules',slots:['c:pushup','c:dips','c:hspu','plank']},
-    {id:'sw_pull',dow:5,name:'Vendredi',title:'Tirage',focus:'Tractions, rowing, front lever',slots:['c:pull','c:row','c:fl','c:raise']},
-    {id:'sw_skill',dow:6,name:'Samedi',title:'Figures',focus:'Muscle-up, poirier, L-sit',slots:['c:mu','c:hs','c:lsit','c:pull']},
-    {id:'sw_legs',dow:0,name:'Dimanche',title:'Jambes',focus:'Squat, ischios, mollets, abdos',slots:['c:sq','c:br','c:cf','c:raise']},
-  ],
+// ---------- Programmes : des séances, réparties sur les jours choisis ----------
+const SESSIONS={
+  salle:{
+    push:{title:'Poussée',focus:'Pectoraux, épaules, triceps',slots:['bench','ohp','incdb','lateral','dips','triceps']},
+    pull:{title:'Tirage',focus:'Dos et biceps',slots:['pullup','row','cablerow','ezcurl','hammercurl']},
+    upper:{title:'Haut du corps',focus:'Tout le haut, en haltères',slots:['dbbench','pulldown','dbpress','dbrow','lateral','dbcurl']},
+    legs:{title:'Jambes',focus:'Quadriceps, ischios, fessiers, mollets, gainage',slots:['squat','rdl','legpress','legcurl','calf','plank']},
+    legs2:{title:'Jambes B',focus:'Presse, ischios, mollets, gainage',slots:['legpress','rdl','legcurl','calf','plank']},
+  },
+  street:{
+    sw_push:{title:'Poussée',focus:'Pompes, dips, épaules',slots:['c:pushup','c:dips','c:hspu','plank']},
+    sw_pull:{title:'Tirage',focus:'Tractions, rowing, front lever',slots:['c:pull','c:row','c:fl','c:raise']},
+    sw_skill:{title:'Figures',focus:'Muscle-up, poirier, L-sit',slots:['c:mu','c:hs','c:lsit','c:pull']},
+    sw_upper:{title:'Haut du corps',focus:'Pompes, tractions, dips, rowing',slots:['c:pushup','c:pull','c:dips','c:row']},
+    sw_legs:{title:'Jambes',focus:'Squat, ischios, mollets, abdos',slots:['c:sq','c:br','c:cf','c:raise']},
+  },
 };
+const PLANS={
+  salle:{2:['upper','legs'],3:['push','pull','legs'],4:['push','pull','upper','legs'],5:['push','pull','legs','upper','legs2']},
+  street:{2:['sw_upper','sw_legs'],3:['sw_push','sw_pull','sw_legs'],4:['sw_push','sw_pull','sw_skill','sw_legs'],5:['sw_push','sw_pull','sw_legs','sw_skill','sw_upper']},
+};
+const DAYNAMES=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+const WEEK=[1,2,3,4,5,6,0];
+function trainDays(){
+  const d=D.settings.days, u=Array.isArray(d)?[...new Set(d.filter(x=>Number.isInteger(x)&&x>=0&&x<=6))]:[];
+  return (u.length>=2&&u.length<=5?u:[4,5,6,0]).sort((a,b)=>(a+6)%7-(b+6)%7);
+}
 const LEGACY_DAYS={jeu:'Haut du corps A',ven:'Bas du corps',sam:'Haut du corps B',dim:'Haut du corps C'};
 const chainLevel=c=>{const n=CHAINS_BY[c].levels.length, v=(D.settings.levels||{})[c]; return Number.isInteger(v)?Math.max(0,Math.min(n-1,v)):0;};
 const slotEx=s=>s.startsWith('c:')?exById(CHAINS_BY[s.slice(2)].levels[chainLevel(s.slice(2))].id):exById(s);
-const program=()=>TEMPLATES[mode()].map(t=>({...t,exercises:t.slots.map(slotEx)}));
+function program(){
+  const days=trainDays(), ids=PLANS[mode()][days.length], n=ids.length, rot=(((D.settings.rot|0)%n)+n)%n;
+  return days.map((dow,i)=>{const id=ids[(i+n-rot)%n], t=SESSIONS[mode()][id]; return {id,dow,name:DAYNAMES[dow],...t,exercises:t.slots.map(slotEx)};});
+}
+const planText=()=>{const n=trainDays().length; return `${n} jours : ${PLANS[mode()][n].map(id=>SESSIONS[mode()][id].title.toLowerCase()).join(', ')}`;};
+const dayPicker=()=>{const sel=trainDays(); return `<div class="seg" role="group" aria-label="Jours d'entraînement">${WEEK.map(d=>`<button data-act="toggleday" data-v="${d}" aria-pressed="${sel.includes(d)}" aria-label="${DAYNAMES[d]}">${DAYNAMES[d].slice(0,2)}</button>`).join('')}</div>`;};
 const dayById=id=>program().find(d=>d.id===id)||null;
-const dayTitle=id=>{const t=[...TEMPLATES.salle,...TEMPLATES.street].find(d=>d.id===id); return t?t.title:(LEGACY_DAYS[id]||id);};
+const dayTitle=id=>(SESSIONS.salle[id]||SESSIONS.street[id]||{}).title||LEGACY_DAYS[id]||id;
 
 // ---------- Dessins des positions ----------
 const P=(c,w,d)=>`<path class="${c}" stroke-width="${w}" d="${d}"/>`;
@@ -603,7 +620,7 @@ function nextTraining(){
   const wd=new Date().getDay();
   return program().map(d=>({day:d, inDays:(d.dow-wd+7)%7})).sort((a,b)=>a.inDays-b.inDays)[0];
 }
-function cycleStart(){const d=new Date(); d.setDate(d.getDate()-((d.getDay()-4+7)%7)); return iso(d);}
+function cycleStart(){const d=new Date(); d.setDate(d.getDate()-((d.getDay()+6)%7)); return iso(d);}
 const doneThisCycle = id=>{const s=cycleStart(); return D.sessions.some(x=>x.dayId===id&&x.date>=s);};
 
 // ---------- Séance en cours ----------
@@ -687,7 +704,7 @@ function viewSession(){
   if(!isStandalone()&&!hideInstall()){
     h+=`<div class="install"><div class="grow"><b>Installe Muscu sur ton iPhone</b><br><span class="sub">Dans Safari, touche Partager puis « Sur l'écran d'accueil ».</span></div><button data-act="hideInstall" aria-label="Masquer">×</button></div>`;
   }
-  h+=`<div class="ftop"><span class="cap">${MODES[mode()][0]} · objectif ${GOALS[goal()][0]}</span><button class="chip" data-act="tab" data-v="stats">${r.rank.name} · ${plural(t,'prise')}</button></div><div class="days">`;
+  h+=`<div class="ftop"><span class="cap">${MODES[mode()][0]} · objectif ${GOALS[goal()][0]}</span><button class="chip" data-act="tab" data-v="stats">${r.rank.name} · ${plural(t,'prise')}</button></div><div class="days" style="grid-template-columns:repeat(${prog.length},minmax(0,1fr))">`;
   for(const d of prog){
     h+=`<button class="day${d.id===day.id?' sel':''}" data-act="day" data-v="${d.id}">${td?.id===d.id?'<span class="dot"></span>':''}${doneThisCycle(d.id)?'<span class="chk">✓</span>':''}<b>${d.name.slice(0,3)}</b><small>${d.title}</small></button>`;
   }
@@ -742,7 +759,7 @@ function viewLogger(day){
 
 function viewProgram(){
   let h=`<h1 class="big" style="margin-top:6px">Programme</h1><div class="card" style="margin-top:14px"><div class="row"><div class="grow"><span class="h2">${MODES[mode()][0]} · ${GOALS[goal()][0]}</span><p class="cap" style="margin-top:4px">${GOALS[goal()][1]}</p></div><button class="chip" data-act="tab" data-v="settings">Changer</button></div></div>
-    <p class="sub" style="margin:4px 2px">4 séances du jeudi au dimanche, repos du lundi au mercredi, bas du corps le dimanche. Touche un exercice pour voir sa position.</p>`;
+    <p class="sub" style="margin:4px 2px">${trainDays().length} séances par semaine : ${program().map(d=>d.name.toLowerCase()).join(', ')}. Touche un exercice pour voir sa position.</p>`;
   for(const d of program()){
     h+=`<h3 class="sec">${d.name} — ${d.title}</h3><div class="list">`+d.exercises.map(ex=>`<button class="li" data-act="info" data-v="${ex.id}"><span class="pico" style="width:48px;height:48px">${pic(ex,40)}</span><span class="grow"><span class="exn">${esc(ex.name)}</span><span class="cap">${ex.chain?`${esc(ex.chainName)} · niveau ${ex.level+1}/${CHAINS_BY[ex.chain].levels.length}`:esc(ex.muscles||'')}</span></span><span class="cap num">${ex.sets}×${ex.repMin}–${ex.repMax}${ex.kind==='hold'?' s':''}</span></button>`).join('')+`</div><p class="foot">${d.focus}</p>`;
   }
@@ -909,8 +926,8 @@ function viewTraining(){
   }
   const weeks=[], cs=fromIso(cycleStart());
   for(let w=7;w>=0;w--){const a=new Date(cs); a.setDate(a.getDate()-7*w); const b=new Date(a); b.setDate(b.getDate()+7); weeks.push(D.sessions.filter(s=>s.date>=iso(a)&&s.date<iso(b)).length);}
-  const avg=weeks.slice(0,7).reduce((a,x)=>a+x,0)/7;
-  h+=`<div class="card"><span class="h2">Régularité · 8 semaines</span><div class="weeks" role="img" aria-label="Séances par semaine : ${weeks.join(', ')}">${weeks.map(n=>`<i class="${n?'':'z'}" style="height:${Math.max(6,Math.min(4,n)/4*100)}%"></i>`).join('')}</div><p class="sub mt">${n1(avg)} séance${avg>=2?'s':''} par semaine en moyenne, pour 4 prévues. ${avg>=3.5?'Excellent.':avg>=2.5?'Bien, vise les 4.':'La régularité compte plus que tout : vise au moins 3.'}</p></div>`;
+  const avg=weeks.slice(0,7).reduce((a,x)=>a+x,0)/7, nd=trainDays().length;
+  h+=`<div class="card"><span class="h2">Régularité · 8 semaines</span><div class="weeks" role="img" aria-label="Séances par semaine : ${weeks.join(', ')}">${weeks.map(n=>`<i class="${n?'':'z'}" style="height:${Math.max(6,Math.min(nd,n)/nd*100)}%"></i>`).join('')}</div><p class="sub mt">${n1(avg)} séance${avg>=2?'s':''} par semaine en moyenne, pour ${nd} prévues. ${avg>=nd-0.5?'Excellent.':avg>=nd-1.5?`Bien, vise les ${nd}.`:`La régularité compte plus que tout : vise au moins ${Math.max(2,nd-1)}.`}</p></div>`;
   return h;
 }
 
@@ -919,6 +936,9 @@ function viewSettings(){
   return `<h1 class="big" style="margin-top:6px">Réglages</h1>
   <h3 class="sec">Programme</h3>${seg('setmode',MODES,mode())}<p class="foot" style="margin-top:8px">${MODES[mode()][1]}</p>
   <h3 class="sec">Objectif</h3>${seg('setgoal',GOALS,goal())}<p class="foot" style="margin-top:8px">${GOALS[goal()][1]}</p>
+  <h3 class="sec">Mes jours</h3>${dayPicker()}<p class="foot" style="margin-top:8px">Choisis 2 à 5 jours. Programme sur ${planText()}.</p>
+  <div class="list">${program().map(d=>`<div class="li"><span class="exn" style="flex:none;width:92px">${d.name}</span><span class="grow cap">${d.title}</span></div>`).join('')}</div>
+  <button class="ghost wide" data-act="rotate">Décaler les séances d'un jour</button><p class="foot" style="margin-top:8px">Pratique pour choisir le jour des jambes.</p>
   <h3 class="sec">Toi</h3>
   <div class="list"><button class="lrow" data-act="profile"><span>Profil</span><span class="cap">${p.sex?(p.sex==='f'?'Femme':'Homme'):'à remplir'}${p.age?` · ${p.age} ans`:''}${p.height?` · ${p.height} cm`:''}</span></button><button class="lrow" data-act="measure"><span>Poids de corps</span><span class="cap">${bw!=null?`${n1(bw)} kg`:'à noter'}</span></button></div>
   <p class="foot">Le poids sert aux niveaux de force et aux analyses de l'onglet Corps.</p>
@@ -929,7 +949,7 @@ function viewSettings(){
   <p class="foot">${plural(D.sessions.length,'séance')} enregistrée${D.sessions.length>1?'s':''} · Muscu ${VERSION}</p>`;
 }
 
-const VERSION='2026.12.11-1435';
+const VERSION='2026.12.11-1454';
 let lastTab=null;
 function render(){
   const y=scrollY, key=UI.tab+(UI.detail||'')+(D.draft?'d':'');
@@ -981,9 +1001,10 @@ function openSummary(session,ach,newRank,first){
 }
 function openOnboard(){
   openSheet(`<div class="grab"></div><div class="shead"><div class="ttl">Bienvenue</div></div>
-    <p class="sub">Deux choix, et l'app s'occupe du reste : séries, charges, repos et progression. Tu pourras tout changer dans Réglages.</p>
+    <p class="sub">Trois choix, et l'app s'occupe du reste : séries, charges, repos et progression. Tu pourras tout changer dans Réglages.</p>
     <p class="lbl">Où tu t'entraînes</p>${seg('setmode',MODES,mode())}<p class="cap" style="margin:6px 2px 0">${MODES[mode()][1]}</p>
     <p class="lbl">Ton objectif</p>${seg('setgoal',GOALS,goal())}<p class="cap" style="margin:6px 2px 0">${GOALS[goal()][1]}</p>
+    <p class="lbl">Tes jours d'entraînement</p>${dayPicker()}<p class="cap" style="margin:6px 2px 0">${planText()}.</p>
     <button class="cta" style="margin-top:22px" data-act="onboard"><span>C'est parti</span></button>`,false,'onboard');
 }
 function openProfile(){
@@ -1089,6 +1110,8 @@ function readImport(text){
   if(numOr(s.bodyweight,20,400)!=null) out.bodyweight=s.bodyweight;
   if(SCHEMES[s.goal]) out.goal=s.goal;
   if(MODES[s.mode]) out.mode=s.mode;
+  if(Array.isArray(s.days)){const dd=[...new Set(s.days.filter(x=>Number.isInteger(x)&&x>=0&&x<=6))]; if(dd.length>=2&&dd.length<=5) out.days=dd;}
+  if(Number.isInteger(s.rot)&&s.rot>=0&&s.rot<5) out.rot=s.rot;
   if(s.levels&&typeof s.levels==='object') out.levels=Object.fromEntries(Object.entries(s.levels).filter(([k,v])=>CHAINS_BY[k]&&Number.isInteger(v)));
   if(s.profile&&typeof s.profile==='object'){const pr={}; if(s.profile.sex==='f'||s.profile.sex==='h') pr.sex=s.profile.sex; const a=numOr(s.profile.age,10,100), ht=numOr(s.profile.height,100,250); if(a!=null) pr.age=a; if(ht!=null) pr.height=ht; out.profile=pr;}
   if(Array.isArray(s.body)) out.body=s.body.filter(b=>b&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)).map(b=>Object.fromEntries([['date',b.date],...MEAS.map(([k])=>[k,numOr(b[k],1,500)]).filter(([,v])=>v!=null)]));
@@ -1169,6 +1192,14 @@ document.addEventListener('click',e=>{
       if(SHEET==='onboard') openOnboard(); else toast(act==='setmode'?`Programme : ${MODES[v][0]}`:`Objectif : ${GOALS[v][0]}`);
       render(); break;
     }
+    case 'toggleday': {
+      const d=+v, cur=trainDays(), next=cur.includes(d)?cur.filter(x=>x!==d):[...cur,d];
+      if(next.length<2){toast('Choisis au moins 2 jours'); break;}
+      if(next.length>5){toast('5 jours maximum'); break;}
+      D.settings.days=next; D.settings.rot=0; UI.day=null; persist('settings');
+      if(SHEET==='onboard') openOnboard(); render(); break;
+    }
+    case 'rotate': D.settings.rot=((D.settings.rot|0)+1)%trainDays().length; UI.day=null; persist('settings'); render(); toast('Séances décalées d\'un jour'); break;
     case 'onboard': D.settings.onboarded=true; persist('settings'); closeSheet(); render(); break;
     case 'setlevel': {const ch=b.dataset.chain; D.settings.levels={...(D.settings.levels||{}),[ch]:+v}; persist('settings'); closeSheet(); render(); toast(`${CHAINS_BY[ch].name} : niveau ${+v+1}`); break;}
     case 'profile': openProfile(); break;
